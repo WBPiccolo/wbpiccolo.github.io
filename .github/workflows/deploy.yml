@@ -1,0 +1,47 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  # The apps live in other repositories: rebuild every night to pick up their changes,
+  # or start the workflow by hand from the Actions tab.
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      APPS: dnd-spellbook-manager dnd-magic-item-manager
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build the apps
+        run: |
+          for app in $APPS; do
+            git clone --depth 1 "https://github.com/WBPiccolo/$app.git" "apps/$app"
+            # The relative base lets the app work from any folder
+            (cd "apps/$app" && npm ci && npx ng build --base-href ./)
+            cp -r "apps/$app/dist/$app/browser" "site/$app"
+          done
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5
